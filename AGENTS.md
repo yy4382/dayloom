@@ -16,7 +16,7 @@
   `TEST_DATABASE_URL="postgres://dayloom:dayloom@127.0.0.1:15432/dayloom?sslmode=disable" go test -v -race ./...`
   (OrbStack Docker binary is at `/Applications/OrbStack.app/Contents/MacOS/xbin/docker` if `docker` is not in `PATH`.)
 - **Desktop check**:
-  `~/go/bin/mygo vet ./desktop && (cd desktop && ~/go/bin/mygo build -skip-dmg -platform darwin/arm64)`
+  `~/go/bin/mygo vet ./desktop && (cd desktop && ~/go/bin/mygo build -skip-dmg -skip-notarize -platform darwin/arm64)`
 - **iOS check**:
   `(cd ios && xcodegen generate) && xcodebuild -project ios/DayLoom.xcodeproj -scheme DayLoom -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`
 
@@ -43,7 +43,7 @@
      ```bash
      git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z
      ```
-  3. Wait for `.github/workflows/desktop-release.yml` (runs on `macos-15`, signs update manifest with GitHub Secret `MYGO_UPDATER_PRIVATE_KEY`), then verify all three assets exist on the release:
+  3. Wait for `.github/workflows/desktop-release.yml` (runs on `macos-15`, signs update manifest with GitHub Secret `MYGO_UPDATER_PRIVATE_KEY`; if `MACOS_CERT_P12` + `MACOS_CERT_PASSWORD` are set it signs with `Developer ID Application`, and if `APPLE_API_KEY_P8` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER_ID` are set it also notarizes and staples), then verify all three assets exist on the release:
      ```bash
      gh release view desktop-vX.Y.Z --json assets --jq '[.assets[].name]'
      # Expect: dayloom-X.Y.Z-arm64.dmg, dayloom-X.Y.Z-darwin-arm64.tar.gz, update-darwin-arm64.json
