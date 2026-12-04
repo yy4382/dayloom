@@ -16,6 +16,7 @@ import (
 	"github.com/yy4382/dayloom/server/internal/journal"
 	"github.com/yy4382/dayloom/server/internal/mcp"
 	"github.com/yy4382/dayloom/server/internal/platform"
+	"github.com/yy4382/dayloom/server/internal/tasks"
 	"github.com/yy4382/dayloom/server/migrations"
 )
 
@@ -56,7 +57,7 @@ func main() {
 	}
 
 	journalSvc := journal.NewService(db, cutoffHour)
-	mcpHandler := mcp.NewHandler(version, journalSvc)
+	mcpHandler := mcp.NewHandler(version, journalSvc, tasks.NewService(db))
 	router := api.New(version, db, idSvc, journalSvc, mcpHandler)
 
 	srv := &http.Server{

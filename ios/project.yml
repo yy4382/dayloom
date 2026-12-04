@@ -28,3 +28,20 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
+  DayLoomUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DayLoomUITests]
+    dependencies:
+      - target: DayLoom
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.yyang.dayloom.uitests
+schemes:
+  DayLoom:
+    build:
+      targets:
+        DayLoom: all
+    test:
+      targets: [DayLoomUITests]

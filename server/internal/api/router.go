@@ -15,6 +15,7 @@ import (
 	"github.com/yy4382/dayloom/pkg/protocol"
 	"github.com/yy4382/dayloom/server/internal/identity"
 	"github.com/yy4382/dayloom/server/internal/journal"
+	"github.com/yy4382/dayloom/server/internal/tasks"
 )
 
 type Server struct {
@@ -22,6 +23,7 @@ type Server struct {
 	db      *pgxpool.Pool
 	idSvc   *identity.Service
 	journal *journal.Service
+	tasks   *tasks.Service
 	mcp     http.Handler
 }
 
@@ -31,6 +33,7 @@ func New(version string, db *pgxpool.Pool, idSvc *identity.Service, journalSvc *
 		db:      db,
 		idSvc:   idSvc,
 		journal: journalSvc,
+		tasks:   tasks.NewService(db),
 		mcp:     mcpHandler,
 	}
 
@@ -42,6 +45,8 @@ func New(version string, db *pgxpool.Pool, idSvc *identity.Service, journalSvc *
 	authed.HandleFunc("POST /api/v1/journal/cards", s.handleCreateJournalCard)
 	authed.HandleFunc("PATCH /api/v1/journal/cards/{id}", s.handleUpdateJournalCard)
 	authed.HandleFunc("DELETE /api/v1/journal/cards/{id}", s.handleDeleteJournalCard)
+	s.registerTasks(authed)
+	s.registerTaskViews(authed)
 	if s.mcp != nil {
 		authed.Handle("/mcp", s.mcp)
 	}
@@ -165,12 +170,14 @@ func (s *Server) handleDeleteJournalCard(w http.ResponseWriter, r *http.Request)
 
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, journal.ErrBadRequest):
+	case errors.Is(err, journal.ErrBadRequest), errors.Is(err, tasks.ErrBadRequest):
 		writeJSON(w, http.StatusBadRequest, protocol.ErrorResponse{Error: err.Error()})
-	case errors.Is(err, journal.ErrForbidden):
+	case errors.Is(err, journal.ErrForbidden), errors.Is(err, tasks.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, protocol.ErrorResponse{Error: err.Error()})
-	case errors.Is(err, journal.ErrNotFound):
+	case errors.Is(err, journal.ErrNotFound), errors.Is(err, tasks.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, protocol.ErrorResponse{Error: err.Error()})
+	case errors.Is(err, tasks.ErrConflict):
+		writeJSON(w, http.StatusConflict, protocol.ErrorResponse{Error: err.Error()})
 	default:
 		writeJSON(w, http.StatusInternalServerError, protocol.ErrorResponse{Error: "internal server error"})
 	}

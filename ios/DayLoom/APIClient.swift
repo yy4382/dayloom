@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct JournalCard: Codable, Identifiable {
     let id: String
@@ -51,6 +52,13 @@ enum APIClientError: LocalizedError {
 struct APIClient {
     let baseURL: String
     let token: String
+    let session: URLSession
+
+    init(baseURL: String, token: String, session: URLSession = .shared) {
+        self.baseURL = baseURL
+        self.token = token
+        self.session = session
+    }
 
     private var trimmedBase: String {
         baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -72,8 +80,16 @@ struct APIClient {
         return d
     }()
 
-    func listCards() async throws -> [JournalCard] {
-        let data = try await request(method: "GET", path: "/api/v1/journal/cards", body: nil)
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = .sortedKeys
+        return encoder
+    }()
+
+    func listCards(logicalDate: String? = nil) async throws -> [JournalCard] {
+        let path = "/api/v1/journal/cards" + (logicalDate.map { "?logical_date=\($0)" } ?? "")
+        let data = try await request(method: "GET", path: path, body: nil)
         return try Self.decoder.decode(ListResponse.self, from: data).items
     }
 
@@ -87,7 +103,62 @@ struct APIClient {
         _ = try await request(method: "DELETE", path: "/api/v1/journal/cards/\(id)", body: nil)
     }
 
-    private func request(method: String, path: String, body: Data?) async throws -> Data {
+    private struct TaskListResponse: Decodable {
+        let items: [TaskItem]
+    }
+
+    private struct TaskUpdateRequest: Encodable {
+        let draft: TaskDraft
+        let expectedVersion: Int64
+
+        enum CodingKeys: String, CodingKey {
+            case expectedVersion = "expected_version"
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try draft.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(expectedVersion, forKey: .expectedVersion)
+        }
+    }
+
+    private struct TaskStatusRequest: Encodable {
+        let status: TaskStatus
+        let expectedVersion: Int64
+
+        enum CodingKeys: String, CodingKey {
+            case status
+            case expectedVersion = "expected_version"
+        }
+    }
+
+    func listTasks() async throws -> [TaskItem] {
+        let data = try await request(method: "GET", path: "/api/v1/tasks", body: nil)
+        return try Self.decoder.decode(TaskListResponse.self, from: data).items
+    }
+
+    func createTask(_ draft: TaskDraft) async throws -> TaskItem {
+        let body = try Self.encoder.encode(draft)
+        let fingerprint = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        let key = "ios-\(draft.creationID)-\(fingerprint)"
+        let data = try await request(method: "POST", path: "/api/v1/tasks", body: body,
+                                     headers: ["Idempotency-Key": key])
+        return try Self.decoder.decode(TaskItem.self, from: data)
+    }
+
+    func updateTask(id: String, draft: TaskDraft, expectedVersion: Int64) async throws -> TaskItem {
+        let body = try Self.encoder.encode(TaskUpdateRequest(draft: draft, expectedVersion: expectedVersion))
+        let data = try await request(method: "PATCH", path: "/api/v1/tasks/\(id)", body: body)
+        return try Self.decoder.decode(TaskItem.self, from: data)
+    }
+
+    func updateTaskStatus(id: String, status: TaskStatus, expectedVersion: Int64) async throws -> TaskItem {
+        let body = try Self.encoder.encode(TaskStatusRequest(status: status, expectedVersion: expectedVersion))
+        let data = try await request(method: "PATCH", path: "/api/v1/tasks/\(id)", body: body)
+        return try Self.decoder.decode(TaskItem.self, from: data)
+    }
+
+    func request(method: String, path: String, body: Data?, headers: [String: String] = [:]) async throws -> Data {
         guard let url = URL(string: trimmedBase + path) else {
             throw APIClientError.invalidURL
         }
@@ -102,8 +173,9 @@ struct APIClient {
             req.httpBody = body
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
+        for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await session.data(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
             if let err = try? JSONDecoder().decode(APIErrorBody.self, from: data) {
                 throw APIClientError.server(http.statusCode, err.error)
