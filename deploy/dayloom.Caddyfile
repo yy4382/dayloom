@@ -1,0 +1,5 @@
+dayloom.yyang.dev {
+    reverse_proxy 127.0.0.1:8790 {
+        flush_interval -1
+    }
+}

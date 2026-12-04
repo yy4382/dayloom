@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dayloom}
+      POSTGRES_USER: ${POSTGRES_USER:-dayloom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dayloom}
+    volumes:
+      - dayloom_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dayloom} -d ${POSTGRES_DB:-dayloom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  dayloomd:
+    image: ${DAYLOOM_IMAGE:-ghcr.io/yy4382/dayloom-server:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-dayloom}:${POSTGRES_PASSWORD:-dayloom}@postgres:5432/${POSTGRES_DB:-dayloom}?sslmode=disable
+      LISTEN_ADDR: ":8080"
+      DAYLOOM_CUTOFF_HOUR: ${DAYLOOM_CUTOFF_HOUR:-4}
+      DAYLOOM_BOOTSTRAP_TOKEN: ${DAYLOOM_BOOTSTRAP_TOKEN:-}
+    ports:
+      - "127.0.0.1:${DAYLOOM_PORT:-8790}:8080"
+
+volumes:
+  dayloom_pgdata:

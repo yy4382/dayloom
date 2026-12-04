@@ -1,0 +1,54 @@
+name: Desktop Release
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without leading v (e.g. 0.1.1)'
+        required: true
+        default: '0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install mygo CLI
+        run: go install github.com/egoist/mygo/cmd/mygo@v0.11.1
+      - name: Determine version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/desktop-v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/desktop-v}"
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="${{ inputs.version }}"
+            TAG="desktop-v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Build macOS arm64 bundle and DMG
+        working-directory: desktop
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          "$(go env GOPATH)/bin/mygo" build -platform darwin/arm64 -version "${{ steps.ver.outputs.version }}"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          shopt -s nullglob
+          FILES=(desktop/build/*.dmg desktop/build/*.zip desktop/build/*.tar.gz desktop/build/*.delta desktop/build/update-*.json)
+          gh release create "$TAG" "${FILES[@]}" \
+            --title "DayLoom Desktop ${{ steps.ver.outputs.version }}" \
+            --generate-notes

@@ -1,0 +1,13 @@
+{
+  "name": "DayLoom",
+  "slug": "dayloom",
+  "identifier": "dev.yyang.dayloom.desktop",
+  "version": "0.1.0",
+  "main": ".",
+  "out": "build",
+  "updates": {
+    "publicKey": "0hX7R58tEW0TP9ofLRxjKRbZgenJ8yM/qmHdZ+mIJg0=",
+    "github": "yy4382/dayloom",
+    "tagPrefix": "desktop-v"
+  }
+}

@@ -15,6 +15,7 @@ coverage.out
 .DS_Store
 
 # Xcode / iOS
+ios/DayLoom.xcodeproj/
 ios/build/
 ios/DerivedData/
 ios/*.xcodeproj/xcuserdata/
