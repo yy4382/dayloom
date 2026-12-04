@@ -48,7 +48,17 @@ jobs:
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           shopt -s nullglob
-          FILES=(desktop/build/*.dmg desktop/build/*.zip desktop/build/*.tar.gz desktop/build/*.delta desktop/build/update-*.json)
+          FILES=(
+            desktop/build/darwin-arm64/*.dmg
+            desktop/build/darwin-arm64/*.tar.gz
+            desktop/build/darwin-arm64/*.zip
+            desktop/build/darwin-arm64/*.delta
+            desktop/build/darwin-arm64/update-*.json
+          )
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No release assets found in desktop/build/darwin-arm64" >&2
+            exit 1
+          fi
           gh release create "$TAG" "${FILES[@]}" \
             --title "DayLoom Desktop ${{ steps.ver.outputs.version }}" \
             --generate-notes
