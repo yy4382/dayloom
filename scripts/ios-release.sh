@@ -2,13 +2,12 @@
 set -euo pipefail
 
 # Usage:
-#   DAYLOOM_ASC_APP_ID=<app-store-connect-app-id> ./scripts/ios-release.sh [build-number]
+#   ./scripts/ios-release.sh [build-number]
 #
 # Prereqs:
-#   1. Register bundle ID dev.yyang.dayloom and create the App Store Connect app record.
-#   2. Authenticate `asc` CLI (`asc auth status`).
+#   1. Authenticate `asc` CLI (`asc auth status`).
 
-APP_ID="${DAYLOOM_ASC_APP_ID:-}"
+APP_ID="${DAYLOOM_ASC_APP_ID:-6842817120}"
 BUILD_NUMBER="${1:-$(date +%Y%m%d%H%M)}"
 
 echo "==> Generating Xcode project"
