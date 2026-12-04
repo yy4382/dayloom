@@ -8,15 +8,17 @@ import (
 	"github.com/yy4382/dayloom/pkg/protocol"
 	"github.com/yy4382/dayloom/server/internal/identity"
 	"github.com/yy4382/dayloom/server/internal/journal"
+	"github.com/yy4382/dayloom/server/internal/tasks"
 )
 
 type Handler struct {
 	version string
 	journal *journal.Service
+	tasks   *tasks.Service
 }
 
-func NewHandler(version string, journalSvc *journal.Service) *Handler {
-	return &Handler{version: version, journal: journalSvc}
+func NewHandler(version string, journalSvc *journal.Service, taskSvc *tasks.Service) *Handler {
+	return &Handler{version: version, journal: journalSvc, tasks: taskSvc}
 }
 
 type rpcRequest struct {
@@ -67,7 +69,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: map[string]any{
-				"tools": []map[string]any{
+				"tools": append([]map[string]any{
 					{
 						"name":        "create_journal_card",
 						"description": "Create a plain text journal card",
@@ -93,7 +95,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							},
 						},
 					},
-				},
+				}, taskToolSchemas()...),
 			},
 		})
 	case "tools/call":
@@ -140,6 +142,9 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, req rpc
 		}
 		writeToolJSON(w, req.ID, protocol.ListJournalCardsResponse{Items: items})
 	default:
+		if h.callTaskTool(w, r, req.ID, actor, params.Name, params.Arguments) {
+			return
+		}
 		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "unknown tool"}})
 	}
 }

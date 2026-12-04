@@ -17,6 +17,7 @@ import (
 	"github.com/yy4382/dayloom/server/internal/journal"
 	"github.com/yy4382/dayloom/server/internal/mcp"
 	"github.com/yy4382/dayloom/server/internal/platform"
+	"github.com/yy4382/dayloom/server/internal/tasks"
 	"github.com/yy4382/dayloom/server/migrations"
 )
 
@@ -55,7 +56,7 @@ func TestJournalRESTAndMCP(t *testing.T) {
 	}
 
 	jSvc := journal.NewService(db, 4)
-	router := api.New("test", db, idSvc, jSvc, mcp.NewHandler("test", jSvc))
+	router := api.New("test", db, idSvc, jSvc, mcp.NewHandler("test", jSvc, tasks.NewService(db)))
 	ts := httptest.NewServer(router)
 	defer ts.Close()
 
