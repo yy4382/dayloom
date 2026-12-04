@@ -4,121 +4,220 @@ struct ContentView: View {
     @AppStorage("dayloom_server_url") private var serverURL = "https://dayloom.yyang.dev"
     @AppStorage("dayloom_token") private var token = ""
 
-    @State private var draft = ""
-    @State private var cards: [JournalCard] = []
-    @State private var status = ""
-    @State private var showSettings = false
-
-    private var client: APIClient {
-        APIClient(baseURL: serverURL, token: token)
+    var body: some View {
+        TaskWorkspace(client: APIClient(baseURL: serverURL, token: token))
+            .id(ConnectionIdentity(url: serverURL, token: token))
     }
+}
+
+private struct ConnectionIdentity: Hashable {
+    let url: String
+    let token: String
+}
+
+struct ConnectionSettings: View {
+    @AppStorage("dayloom_server_url") private var serverURL = "https://dayloom.yyang.dev"
+    @AppStorage("dayloom_token") private var token = ""
+    @State private var urlDraft = ""
+    @State private var tokenDraft = ""
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            VStack {
-                HStack {
-                    TextField("Write journal entry...", text: $draft)
-                    Button("Add") {
-                        Task { await addCard() }
+            Form {
+                TextField("Server URL", text: $urlDraft)
+                    .keyboardType(.URL)
+                SecureField("Bearer Token", text: $tokenDraft)
+            }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .navigationTitle("连接服务器")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        serverURL = urlDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        dismiss()
                     }
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(.horizontal)
+            }
+        }
+        .onAppear { urlDraft = serverURL; tokenDraft = token }
+    }
+}
 
-                if !status.isEmpty {
-                    Text(status)
-                }
+private struct TaskWorkspace: View {
+    let client: APIClient
+    @StateObject private var store: TasksStore
+    @StateObject private var views: SavedTaskViews
+    @State private var settings = false
 
-                List {
+    init(client: APIClient) {
+        self.client = client
+        _store = StateObject(wrappedValue: TasksStore(repository: HTTPTasksRepository(client: client)))
+        _views = StateObject(wrappedValue: SavedTaskViews(client: client))
+    }
+
+    var body: some View {
+        TabView {
+            Group {
+                if client.token.isEmpty { connect }
+                else { TodayTasks(store: store, views: views, client: client, settings: $settings) }
+            }
+            .tabItem { Label("Today", systemImage: "sun.max") }
+            Group {
+                if client.token.isEmpty { connect }
+                else { TasksView(store: store, views: views) }
+            }
+            .tabItem { Label("任务", systemImage: "checklist") }
+            JournalView()
+                .tabItem { Label("Journal", systemImage: "book.pages") }
+        }
+        .sheet(isPresented: $settings) { ConnectionSettings() }
+    }
+
+    private var connect: some View {
+        ContentUnavailableView {
+            Label("连接 DayLoom", systemImage: "checklist")
+        } description: {
+            Text("连接你的服务器，即可收集和整理任务。")
+        } actions: {
+            Button("连接服务器") { settings = true }.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+private struct TodayTasks: View {
+    @ObservedObject var store: TasksStore
+    @ObservedObject var views: SavedTaskViews
+    let client: APIClient
+    @Binding var settings: Bool
+    @State private var selectedDay: Date = {
+        Calendar.current.date(byAdding: .hour, value: -4, to: .now) ?? .now
+    }()
+    @State private var manage = false
+    @State private var cards: [JournalCard] = []
+    @State private var journalError: String?
+
+    @State private var choosingDate = false
+    @State private var editingTask: TaskItem?
+
+    private var day: String { TasksCalendar.day(selectedDay) }
+
+    private var selectedView: TaskSavedView? {
+        views.entries.first { $0.id == views.todayViewID }
+    }
+    private var items: [TaskItem] {
+        if let selectedView { return views.items(for: selectedView.id, from: store.tasks, logicalDate: day) }
+        return store.items(for: .next, logicalDate: day)
+    }
+    private var list: TaskList { selectedView.map { .saved($0.id) } ?? .next }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Button { choosingDate = true } label: {
+                        HStack(spacing: 8) {
+                            Text(selectedDay.formatted(.dateTime.month(.wide).day().weekday(.wide)))
+                                .font(.title2.weight(.medium))
+                            Image(systemName: "chevron.down").font(.caption)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityHint("切换日期")
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let error = views.errorMessage ?? store.errorMessage {
+                            Text(error).font(.footnote).foregroundStyle(.secondary)
+                            Button("重试") { Task { await refreshTasks() } }
+                        }
+                        if views.hasLoaded && store.hasLoaded {
+                            if !views.todayViewID.isEmpty && selectedView == nil {
+                                Button("重新选择清单") { manage = true }
+                            } else {
+                                NavigationLink {
+                                    TaskListScreen(store: store, views: views, list: list, logicalDate: day)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "checklist")
+                                        Text(selectedView?.name ?? "下一步").font(.headline)
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }
+                                }
+                                .padding(.bottom, 5)
+                                if items.isEmpty { Text("清单中没有任务").font(.subheadline).foregroundStyle(.secondary) }
+                                ForEach(items.prefix(3)) { task in
+                                    TaskRow(task: task, store: store, logicalDate: day) { editingTask = task }
+                                }
+                            }
+                        } else if store.errorMessage == nil && views.errorMessage == nil { ProgressView() }
+                    }
+                    .padding().background(.background, in: RoundedRectangle(cornerRadius: 18))
+                    if let journalError { Text(journalError).font(.footnote).foregroundStyle(.secondary) }
                     ForEach(cards) { card in
-                        VStack(alignment: .leading) {
-                            Text("\(card.logicalDate) \(card.occurredAt.formatted(date: .omitted, time: .shortened))")
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(card.occurredAt, style: .time).font(.caption).foregroundStyle(.secondary)
                             Text(card.rawContent)
                         }
+                        .padding().frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.background, in: RoundedRectangle(cornerRadius: 18))
                     }
-                    .onDelete { offsets in
-                        Task { await deleteCards(at: offsets) }
-                    }
-                }
-                .refreshable {
-                    await refresh()
-                }
+                }.padding()
             }
-            .navigationTitle("Journal")
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Reload") {
-                        Task { await refresh() }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings") {
-                        showSettings = true
-                    }
-                }
+                Button { settings = true } label: { Label("设置", systemImage: "gearshape") }
             }
-            .sheet(isPresented: $showSettings) {
+            .safeAreaInset(edge: .bottom) { TaskCompletionUndoBar(store: store) }
+            .task { await refreshTasks() }
+            .task(id: day) { cards = []; journalError = nil; await loadJournal() }
+            .refreshable { await refreshTasks(); await loadJournal() }
+            .sheet(item: $editingTask) { task in TaskEditorSheet(store: store, task: task) }
+            .sheet(isPresented: $choosingDate) {
                 NavigationStack {
-                    Form {
-                        TextField("Server URL", text: $serverURL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        SecureField("Bearer Token", text: $token)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
-                    .navigationTitle("Settings")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") {
-                                showSettings = false
-                                Task { await refresh() }
+                    DatePicker("日期", selection: $selectedDay, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .padding()
+                        .navigationTitle("选择日期")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("今天") {
+                                    selectedDay = TasksCalendar.date(from: TasksCalendar.logicalDay()) ?? .now
+                                    choosingDate = false
+                                }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("完成") { choosingDate = false }
                             }
                         }
-                    }
-                }
+                }.presentationDetents([.medium, .large])
             }
-            .task {
-                if !token.isEmpty {
-                    await refresh()
-                }
-            }
+            .sheet(isPresented: $manage) { TaskViewsEditor(views: views, projects: store.projects) }
         }
     }
 
-    private func refresh() async {
-        status = "Loading..."
+    private func refreshTasks() async {
+        async let refresh: Void = store.reload()
+        try? await views.load()
+        await refresh
+    }
+
+    private func loadJournal() async {
+        let requestedDay = day
         do {
-            cards = try await client.listCards()
-            status = "\(cards.count) entries"
+            let items = try await client.listCards(logicalDate: requestedDay)
+            guard !Task.isCancelled, day == requestedDay else { return }
+            cards = items
+            journalError = nil
         } catch {
-            status = error.localizedDescription
+            guard !Task.isCancelled, day == requestedDay else { return }
+            cards = []
+            journalError = "无法读取这一天的日记。下拉可重试。"
         }
-    }
-
-    private func addCard() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        draft = ""
-        status = "Saving..."
-        do {
-            _ = try await client.createCard(rawContent: text)
-            await refresh()
-        } catch {
-            draft = text
-            status = error.localizedDescription
-        }
-    }
-
-    private func deleteCards(at offsets: IndexSet) async {
-        let toDelete = offsets.map { cards[$0].id }
-        for id in toDelete {
-            do {
-                try await client.deleteCard(id: id)
-            } catch {
-                status = error.localizedDescription
-            }
-        }
-        await refresh()
     }
 }

@@ -163,7 +163,13 @@ CREATE INDEX idx_task_edges_child ON task_edges (child_id);
 }
 ```
 
-相对日期 token（如 `today`、`today+3d`、`week_end`）在每次执行视图时按当前逻辑日动态求值。
+完整 DSL 的相对日期 token（如 `today`、`today+3d`、`week_end`）在每次执行视图时按当前逻辑日动态求值。
+
+当前接口接受的查询示例如下。它返回所选逻辑日已经可以开始的「下一步」任务。可选的 `parent_id` 将结果限于某个项目的直接子项。
+
+```json
+{"name":"可以开始","query_spec":{"statuses":["next"],"available_only":true}}
+```
 
 ### 3.4 核心 API 与 MCP 接口
 
@@ -171,12 +177,12 @@ CREATE INDEX idx_task_edges_child ON task_edges (child_id);
 - `POST /api/v1/tasks/{id}/parents` / `DELETE /api/v1/tasks/{id}/parents/{parent_id}`：维护多对多父子关系。
 - `GET /api/v1/tasks/{id}/related`：基于去重后代 ID 集合按 `ref_ids` 检索跨模块关联实体。
 - `GET /api/v1/tasks/views` / `POST /api/v1/tasks/views` / `PATCH /api/v1/tasks/views/{id}` / `DELETE /api/v1/tasks/views/{id}`：视图管理。
-- `POST /api/v1/tasks/views/{id}/run` 与 `POST /api/v1/tasks/query`：运行保存的视图或执行临时查询。
+- `POST /api/v1/tasks/views/{id}/run` 与 `POST /api/v1/tasks/query`：分别为保存视图与临时查询的设计入口。当前通过 `GET /api/v1/tasks` 执行临时筛选，保存视图的运行接口接受 `logical_date`。
 - MCP 工具：`create_task`、`update_task`、`link_task_parent`、`query_tasks`、`list_task_views`、`create_task_view`、`update_task_view`、`run_task_view`、`get_task_related_entities`。
 
 ### 3.5 客户端接口与适配器
 
-当前仓库的客户端与服务端已接入 Journal。上述 Tasks 页面、任务服务和查询接口均为待实现设计。Tasks 可以先用一组独立样例验证收集、整理、执行和撤销，再替换为服务端数据。
+iOS 的 Tasks 和 Today 共用同一份任务集合。正式应用通过 REST 读写 PostgreSQL，SwiftUI 预览使用独立的内存适配器。内置清单和 Today 卡片在客户端按同一逻辑日期筛选任务。自定义清单目前可组合状态、直接父项和「隐藏未来计划」，定义与 Today 所选清单保存在服务端。第 3.3 节中的递归筛选、自定义排序与分组属于后续扩展。跨模块关联已预留可选的客户端接口，具体模块的适配器待接入。
 
 | 接口边界 | 调用方与约定 | 未接入时的行为 |
 | --- | --- | --- |
