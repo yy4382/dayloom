@@ -1,0 +1,29 @@
+# Binaries & build outputs
+bin/
+dist/
+*.exe
+*.out
+*.test
+coverage.out
+
+# Local secrets & env
+.env
+.env.*
+!.env.example
+
+# macOS / OS
+.DS_Store
+
+# Xcode / iOS
+ios/build/
+ios/DerivedData/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcworkspace/xcuserdata/
+*.ipa
+*.xcarchive
+*.dSYM.zip
+
+# Desktop bundles
+desktop/build/
+desktop/*.app/
+desktop/*.dmg
