@@ -38,6 +38,7 @@ struct TaskEditor: View {
     @State private var showSchedule = false
     @State private var showParents = false
     @State private var showMore = false
+    @State private var showCaptureDetails = false
     @State private var saveError: String?
     @FocusState private var titleFocused: Bool
 
@@ -71,9 +72,11 @@ struct TaskEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Label(task == nil ? "保存到 · \(destination)" : "编辑后一次保存", systemImage: task == nil ? "tray.and.arrow.down" : "square.and.pencil")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+            if task == nil {
+                Label("保存到 · \(destination)", systemImage: "tray.and.arrow.down")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
 
             TextField(draft.lifecycle == .ongoing ? "领域名称" : "要记下什么？", text: $draft.title, axis: .vertical)
                 .font(.title3.weight(.medium))
@@ -81,86 +84,12 @@ struct TaskEditor: View {
                 .submitLabel(.done)
                 .accessibilityIdentifier("task.title")
 
-            TextField("添加备注…", text: $draft.description, axis: .vertical)
-                .font(.body)
-                .lineLimit(3...8)
-                .accessibilityIdentifier("task.notes")
-
-            if draft.lifecycle == .finite {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { actionButtons }
-                    VStack(alignment: .leading, spacing: 10) { actionButtons }
-                }
-                .buttonStyle(.bordered)
-                .font(.caption)
+            if task == nil && !showCaptureDetails {
+                Button("添加详情", systemImage: "slider.horizontal.3") { showCaptureDetails = true }
+                    .font(.subheadline)
             } else {
-                parentButton
+                detailFields
             }
-
-            if showSchedule {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("计划做").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        if draft.scheduledDate != nil {
-                            Button("清除") { draft.scheduledDate = nil }.font(.subheadline)
-                        }
-                    }
-                    HStack {
-                        Button("今天") { draft.scheduledDate = TasksCalendar.logicalDay() }
-                        Button("明天") {
-                            draft.scheduledDate = TasksCalendar.logicalDay(Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    DatePicker("日期", selection: scheduledDate, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                    Text("计划日决定在哪天出现，不会改变截止时间。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .background(TasksStyle.paper, in: RoundedRectangle(cornerRadius: 14))
-            }
-
-            DisclosureGroup("更多", isExpanded: $showMore) {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("状态", selection: $draft.status) {
-                        ForEach(availableStatuses, id: \.self) { status in Text(status.title).tag(status) }
-                    }
-                    .pickerStyle(.menu)
-                    .onChange(of: draft.status) { _, newStatus in
-                        if newStatus == .active || newStatus == .archived { draft.lifecycle = .ongoing }
-                    }
-
-                    if draft.lifecycle == .finite {
-                        Picker("优先级", selection: $draft.priority) {
-                            Text("普通").tag(0)
-                            Text("低").tag(1)
-                            Text("中").tag(2)
-                            Text("高").tag(3)
-                        }
-                        .pickerStyle(.menu)
-
-                        Toggle("必须完成", isOn: hasDeadline)
-                        if draft.dueAt != nil {
-                            DatePicker("截止时间", selection: dueDate, displayedComponents: [.date, .hourAndMinute])
-                                .datePickerStyle(.compact)
-                        }
-                    }
-
-                    if !draft.tags.isEmpty {
-                        Label(draft.tags.joined(separator: " · "), systemImage: "tag")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    if !draft.refIDs.isEmpty {
-                        Label("\(draft.refIDs.count) 条关联记录", systemImage: "link")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.top, 14)
-            }
-            .font(.subheadline)
-            .tint(TasksStyle.accent)
 
             if let saveError { TasksErrorBanner(message: saveError) }
 
@@ -191,6 +120,89 @@ struct TaskEditor: View {
             TaskParentPicker(store: store, taskID: task?.id, selected: $draft.parentIDs)
         }
         .task { if focusTitle { titleFocused = true } }
+    }
+
+    @ViewBuilder private var detailFields: some View {
+        TextField("添加备注…", text: $draft.description, axis: .vertical)
+            .font(.body)
+            .lineLimit(3...8)
+            .accessibilityIdentifier("task.notes")
+
+        if draft.lifecycle == .finite {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actionButtons }
+                VStack(alignment: .leading, spacing: 10) { actionButtons }
+            }
+            .buttonStyle(.bordered)
+            .font(.caption)
+        } else {
+            parentButton
+        }
+
+        if showSchedule {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("计划做").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if draft.scheduledDate != nil {
+                        Button("清除") { draft.scheduledDate = nil }.font(.subheadline)
+                    }
+                }
+                HStack {
+                    Button("今天") { draft.scheduledDate = TasksCalendar.logicalDay() }
+                    Button("明天") {
+                        draft.scheduledDate = TasksCalendar.logicalDay(Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
+                    }
+                }
+                .buttonStyle(.bordered)
+                DatePicker("日期", selection: scheduledDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                Text("计划日决定在哪天出现，不会改变截止时间。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .background(TasksStyle.paper, in: RoundedRectangle(cornerRadius: 14))
+        }
+
+        DisclosureGroup("更多", isExpanded: $showMore) {
+            VStack(alignment: .leading, spacing: 18) {
+                Picker("状态", selection: $draft.status) {
+                    ForEach(availableStatuses, id: \.self) { status in Text(status.title).tag(status) }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: draft.status) { _, newStatus in
+                    if newStatus == .active || newStatus == .archived { draft.lifecycle = .ongoing }
+                }
+
+                if draft.lifecycle == .finite {
+                    Picker("优先级", selection: $draft.priority) {
+                        Text("普通").tag(0)
+                        Text("低").tag(1)
+                        Text("中").tag(2)
+                        Text("高").tag(3)
+                    }
+                    .pickerStyle(.menu)
+
+                    Toggle("必须完成", isOn: hasDeadline)
+                    if draft.dueAt != nil {
+                        DatePicker("截止时间", selection: dueDate, displayedComponents: [.date, .hourAndMinute])
+                            .datePickerStyle(.compact)
+                    }
+                }
+
+                if !draft.tags.isEmpty {
+                    Label(draft.tags.joined(separator: " · "), systemImage: "tag")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if !draft.refIDs.isEmpty {
+                    Label("\(draft.refIDs.count) 条关联记录", systemImage: "link")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 14)
+        }
+        .font(.subheadline)
+        .tint(TasksStyle.accent)
     }
 
     @ViewBuilder private var actionButtons: some View {

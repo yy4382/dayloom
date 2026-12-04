@@ -293,7 +293,7 @@ struct TaskListScreen: View {
             return date < logicalDate ? "past" : date
         }
         let keys = grouped.keys.sorted { lhs, rhs in
-            if lhs == "past" { return true }
+            if lhs == "past" { return rhs != "past" }
             if rhs == "past" { return false }
             return lhs < rhs
         }
@@ -311,17 +311,6 @@ struct TaskListScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(tasks) { task in
                 VStack(spacing: 0) {
-                    if task.lifecycle == .ongoing || list == .projects {
-                        TaskRow(task: task, store: store, showProjects: project == nil, logicalDate: logicalDate, showsDisclosure: true) {
-                            projectRoute = TasksProjectRoute(id: task.id)
-                        }
-                    } else {
-                        TaskRow(task: task, store: store, showProjects: project == nil, logicalDate: logicalDate) {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                expandedTaskID = expandedTaskID == task.id ? nil : task.id
-                            }
-                        }
-                    }
                     if expandedTaskID == task.id {
                         VStack(alignment: .leading, spacing: 12) {
                             TaskEditor(store: store, task: task) { expandedTaskID = nil }
@@ -333,6 +322,16 @@ struct TaskListScreen: View {
                             .padding(.leading, 4)
                         }
                         .padding(.horizontal, 10).padding(.bottom, 16)
+                    } else if task.lifecycle == .ongoing || list == .projects {
+                        TaskRow(task: task, store: store, showProjects: project == nil, logicalDate: logicalDate, showsDisclosure: true) {
+                            projectRoute = TasksProjectRoute(id: task.id)
+                        }
+                    } else {
+                        TaskRow(task: task, store: store, showProjects: project == nil, logicalDate: logicalDate) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                expandedTaskID = task.id
+                            }
+                        }
                     }
                     if task.id != tasks.last?.id { Divider().padding(.leading, 48) }
                 }
