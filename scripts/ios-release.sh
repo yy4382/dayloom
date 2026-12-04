@@ -30,7 +30,8 @@ xcodebuild \
   archive
 
 echo "==> Exporting IPA"
-xcodebuild \
+# Ensure Apple's /usr/bin/rsync is used instead of Homebrew rsync (avoids -E/--extended-attributes error).
+PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild \
   -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
   -exportOptionsPlist ios/ExportOptions.plist \
